@@ -1,4 +1,4 @@
-var P = require('./planet-generator.js');
+var P = require('./dist/planet-generator.js');
 
 P.configure({
   planets: {

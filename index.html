@@ -134,7 +134,7 @@
 
 <div class="code-hint" id="codeHint"></div>
 
-<script src="planet-generator.js"></script>
+<script src="dist/planet-generator.js"></script>
 <script>
   PlanetGen.configure({
     planets: {
@@ -155,26 +155,6 @@
   const emotionEl = document.getElementById('emotionSelect');
   const motionEl = document.getElementById('motionSelect');
   const sizeEl = document.getElementById('sizeSelect');
-
-  function render() {
-    const type = typeEl.value;
-    const emotion = emotionEl.value;
-    const motion = motionEl.value;
-    const size = parseInt(sizeEl.value);
-
-    demoArea.innerHTML = PlanetGen.planetSVG(type, size, 'Demo', '兴奋', {
-      emotion: emotion,
-      motion: motion,
-    });
-
-    codeHint.innerHTML =
-      '<span class="comment">// 调用示例</span>\n' +
-      'PlanetGen.planetSVG(\n' +
-      `  <span class="key">"${type}"</span>, <span class="key">${size}</span>,\n` +
-      `  <span class="key">"Demo"</span>, <span class="key">"兴奋"</span>,\n` +
-      `  { emotion: <span class="key">"${emotion}"</span>, motion: <span class="key">"${motion}"</span> }\n` +
-      ')';
-  }
 
   document.getElementById('refreshBtn').addEventListener('click', render);
   typeEl.addEventListener('change', render);

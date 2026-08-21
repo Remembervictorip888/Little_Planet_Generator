@@ -73,21 +73,73 @@
 
   /* 气质地表质感（轻微、不抢表情）：NT 星云斑 / NF 气态横纹 / SJ 陨石坑；脸区（x 34~66, y 38~70）禁画元素 */
   function planetSurface(grp, h, seed) {
-    seed = seed || 0;
+    var useLCG = !(seed === undefined || seed === null);
+    seed = useLCG ? Math.abs(seed) : -1;
+    function lcg(i) { return ((seed * (i + 1) * 9301 + 49297) % 233280) / 233280; }
     var ok = function (x, y) { return !(x >= 34 && x <= 66 && y >= 38 && y <= 70); };
     var s = "";
     if (grp === "NT") {
-      if (ok(28, 40)) s += '<circle cx="28" cy="40" r="13" fill="hsl(' + h + ',60%,82%)" opacity=".28"/>';
-      if (ok(72, 66)) s += '<circle cx="72" cy="66" r="11" fill="hsl(' + ((h + 70) % 360) + ',55%,80%)" opacity=".24"/>';
-      if (ok(64, 30)) s += '<circle cx="64" cy="30" r="8" fill="hsl(' + ((h + 140) % 360) + ',55%,84%)" opacity=".22"/>';
+      var nt = [
+        { cx:28, cy:40, r:13, hOff:0,   op:.28, sat:60, lig:82 },
+        { cx:72, cy:66, r:11, hOff:70,  op:.24, sat:55, lig:80 },
+        { cx:64, cy:30, r:8,  hOff:140, op:.22, sat:55, lig:84 }
+      ];
+      for (var i = 0; i < nt.length; i++) {
+        var e = nt[i];
+        if (useLCG) {
+          var cx2 = Math.round(e.cx + (lcg(i*2) - 0.5) * 24);
+          var cy2 = Math.round(e.cy + (lcg(i*2+1) - 0.5) * 24);
+          if (!ok(cx2, cy2)) continue;
+          s += '<circle cx="' + cx2 + '" cy="' + cy2 + '" r="' + (e.r + (lcg(i*2+2) - 0.5) * 6).toFixed(1) + '" fill="hsl(' + ((h + e.hOff) % 360) + ',' + (e.sat + lcg(i*2+3) * 10).toFixed(0) + '%,' + (e.lig + lcg(i*2+4) * 8).toFixed(0) + '%)" opacity="' + Math.max(0.12, Math.min(0.45, e.op + (lcg(i*2+5) - 0.5) * 0.14)).toFixed(2) + '"/>';
+        } else if (ok(e.cx, e.cy)) {
+          s += '<circle cx="' + e.cx + '" cy="' + e.cy + '" r="' + e.r + '" fill="hsl(' + ((h + e.hOff) % 360) + ',' + e.sat + '%,' + e.lig + '%)" opacity="' + e.op.toFixed(2) + '"/>';
+        }
+      }
     } else if (grp === "NF") {
-      s += '<path d="M18 30Q50 24 82 30" fill="none" stroke="hsl(' + h + ',55%,72%)" stroke-width="7" opacity=".3"/>';
-      s += '<path d="M18 76Q50 82 82 76" fill="none" stroke="hsl(' + h + ',50%,62%)" stroke-width="9" opacity=".28"/>';
+      if (useLCG) {
+        var y1 = Math.round(30 + (lcg(0) - 0.5) * 12);
+        var y2 = Math.round(76 + (lcg(1) - 0.5) * 12);
+        var w1 = Math.round(7 + (lcg(2) - 0.5) * 4);
+        var w2 = Math.round(9 + (lcg(3) - 0.5) * 4);
+        var op1 = Math.max(0.15, Math.min(0.45, 0.30 + (lcg(4) - 0.5) * 0.14)).toFixed(2);
+        var op2 = Math.max(0.15, Math.min(0.45, 0.28 + (lcg(5) - 0.5) * 0.14)).toFixed(2);
+        s += '<path d="M18 ' + y1 + 'Q50 ' + (y1 - 6) + ' 82 ' + y1 + '" fill="none" stroke="hsl(' + h + ',55%,72%)" stroke-width="' + w1 + '" opacity="' + op1 + '"/>';
+        s += '<path d="M18 ' + y2 + 'Q50 ' + (y2 + 6) + ' 82 ' + y2 + '" fill="none" stroke="hsl(' + h + ',50%,62%)" stroke-width="' + w2 + '" opacity="' + op2 + '"/>';
+      } else {
+        s += '<path d="M18 30Q50 24 82 30" fill="none" stroke="hsl(' + h + ',55%,72%)" stroke-width="7" opacity=".3"/>';
+        s += '<path d="M18 76Q50 82 82 76" fill="none" stroke="hsl(' + h + ',50%,62%)" stroke-width="9" opacity=".28"/>';
+      }
     } else if (grp === "SJ") {
-      if (ok(32, 32)) { s += '<circle cx="32" cy="32" r="5.5" fill="hsl(' + h + ',30%,36%)" opacity=".5"/><circle cx="30.5" cy="30.5" r="1.4" fill="hsl(' + h + ',40%,84%)" opacity=".7"/>'; }
-      if (ok(70, 42)) { s += '<circle cx="70" cy="42" r="4" fill="hsl(' + h + ',30%,36%)" opacity=".45"/><circle cx="69" cy="41" r="1.2" fill="hsl(' + h + ',40%,84%)" opacity=".6"/>'; }
-      if (ok(62, 74)) s += '<circle cx="62" cy="74" r="3.5" fill="hsl(' + h + ',30%,36%)" opacity=".4"/>';
-      s += '<circle cx="24" cy="64" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/><circle cx="76" cy="26" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/><circle cx="40" cy="80" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/>';
+      var sj = [
+        { cx:32, cy:32, r:5.5, r2:1.4, cx2:30.5, cy2:30.5, op:.5, op2:.7 },
+        { cx:70, cy:42, r:4,   r2:1.2, cx2:69,   cy2:41,   op:.45,op2:.6 },
+        { cx:62, cy:74, r:3.5, r2:0,   cx2:0,    cy2:0,    op:.4, op2:0 }
+      ];
+      for (var j = 0; j < sj.length; j++) {
+        var e2 = sj[j];
+        if (useLCG) {
+          var cx3 = Math.round(e2.cx + (lcg(j*3) - 0.5) * 20);
+          var cy3 = Math.round(e2.cy + (lcg(j*3+1) - 0.5) * 20);
+          if (!ok(cx3, cy3)) continue;
+          s += '<circle cx="' + cx3 + '" cy="' + cy3 + '" r="' + (e2.r + (lcg(j*3+2) - 0.5) * 3).toFixed(1) + '" fill="hsl(' + h + ',30%,36%)" opacity="' + Math.max(0.2, Math.min(0.65, e2.op + (lcg(j*3+3) - 0.5) * 0.2)).toFixed(2) + '"/>';
+          if (e2.r2 > 0) {
+            s += '<circle cx="' + (cx3 - 1.5 + lcg(j*3+4) * 3).toFixed(1) + '" cy="' + (cy3 - 1.5 + lcg(j*3+5) * 3).toFixed(1) + '" r="' + (e2.r2 + (lcg(j*3+6) - 0.5) * 0.8).toFixed(1) + '" fill="hsl(' + h + ',40%,84%)" opacity="' + Math.max(0.3, Math.min(0.85, e2.op2 + (lcg(j*3+7) - 0.5) * 0.2)).toFixed(2) + '"/>';
+          }
+        } else {
+          if (ok(e2.cx, e2.cy)) {
+            s += '<circle cx="' + e2.cx + '" cy="' + e2.cy + '" r="' + e2.r + '" fill="hsl(' + h + ',30%,36%)" opacity="' + e2.op.toFixed(2) + '"/>';
+            if (e2.r2 > 0) s += '<circle cx="' + e2.cx2 + '" cy="' + e2.cy2 + '" r="' + e2.r2 + '" fill="hsl(' + h + ',40%,84%)" opacity="' + e2.op2.toFixed(2) + '"/>';
+          }
+        }
+      }
+      // Dust dots (always present, no face-zone check needed for tiny dots)
+      if (useLCG) {
+        s += '<circle cx="' + (24 + lcg(10) * 8).toFixed(1) + '" cy="' + (64 + lcg(11) * 8).toFixed(1) + '" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/>';
+        s += '<circle cx="' + (76 - lcg(12) * 8).toFixed(1) + '" cy="' + (26 + lcg(13) * 8).toFixed(1) + '" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/>';
+        s += '<circle cx="' + (40 + lcg(14) * 8).toFixed(1) + '" cy="' + (80 - lcg(15) * 8).toFixed(1) + '" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/>';
+      } else {
+        s += '<circle cx="24" cy="64" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/><circle cx="76" cy="26" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/><circle cx="40" cy="80" r="1" fill="hsl(' + h + ',40%,84%)" opacity=".4"/>';
+      }
     }
     return s;
   }
@@ -219,9 +271,7 @@
   /* 行内迷你星球（贴类型名旁） */
   function planetMini(t, px, name, opt) {
     px = px || 22;
-    return '<span style="display:inline-flex;align-items:center;justify-content:center;width:' + px + 'px;height:' + px + 'px;flex:0 0 auto">'
-      + (typeof planetSVG === "function" ? planetSVG(t, px, name, undefined, opt) : "")
-      + '</span>';
+    return planetSVG(t, px, name, undefined, opt);
   }
 
   /* ---------------- 动画关键帧（单一真相） ---------------- */
