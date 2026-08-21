@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Little Planet Generator · Demo</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #0b0a1a;
+    color: #e0d8f0;
+    font-family: system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem 1rem;
+  }
+  h1 { font-size: 1.8rem; margin-bottom: 0.25rem; letter-spacing: 0.05em; }
+  .sub { color: #8877b0; margin-bottom: 2rem; font-size: 0.9rem; }
+  .demo-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.5rem 2rem;
+    max-width: 900px;
+  }
+  .planet-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .planet-card .label {
+    font-size: 0.8rem;
+    color: #a898c8;
+  }
+  .controls {
+    margin: 2rem 0 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    justify-content: center;
+  }
+  select, button {
+    background: #1e1a3a;
+    color: #e0d8f0;
+    border: 1px solid #3a2e6a;
+    border-radius: 6px;
+    padding: 0.4rem 0.8rem;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  button:hover { background: #2e2a5a; }
+  .demo-area {
+    background: #12102a;
+    border-radius: 16px;
+    padding: 2rem;
+    margin: 1rem 0;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 1.5rem;
+    min-height: 200px;
+    width: 100%;
+    max-width: 900px;
+  }
+  .demo-area svg { display: block; }
+  .code-hint {
+    background: #16122e;
+    border: 1px solid #2a2250;
+    border-radius: 10px;
+    padding: 1.2rem;
+    margin-top: 1.5rem;
+    max-width: 700px;
+    width: 100%;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    color: #b8aae0;
+  }
+  .code-hint .comment { color: #6a5a8a; }
+  .code-hint .key { color: #c8b8ff; }
+</style>
+</head>
+<body>
+
+<h1>🪐 Little Planet Generator</h1>
+<p class="sub">纯矢量 · 零依赖 · 离线可用 · 可复用独立模块</p>
+
+<div class="controls">
+  <select id="typeSelect">
+    <option value="INTJ">INTJ · 建筑师</option>
+    <option value="INFP">INFP · 调停者</option>
+    <option value="ENFP">ENFP · 竞选者</option>
+    <option value="ISTJ">ISTJ · 物流师</option>
+    <option value="ENTP">ENTP · 辩论家</option>
+    <option value="ESFJ">ESFJ · 执政官</option>
+  </select>
+  <select id="emotionSelect">
+    <option value="smile">😊 smile</option>
+    <option value="happy">😄 happy</option>
+    <option value="laugh">🤣 laugh</option>
+    <option value="cry">😢 cry</option>
+    <option value="angry">😠 angry</option>
+    <option value="sleepy">😴 sleepy</option>
+  </select>
+  <select id="motionSelect">
+    <option value="float">float 漂浮</option>
+    <option value="bob">bob 点头</option>
+    <option value="bounce">bounce 弹跳</option>
+    <option value="sway">sway 摇摆</option>
+    <option value="pulse">pulse 脉动</option>
+    <option value="tremble">tremble 颤抖</option>
+    <option value="sad">sad 低落</option>
+    <option value="none">none 静止</option>
+  </select>
+  <select id="sizeSelect">
+    <option value="104">104px（大）</option>
+    <option value="72">72px（中）</option>
+    <option value="44">44px（小）</option>
+    <option value="28">28px（迷你）</option>
+  </select>
+  <button id="refreshBtn">⟳ 刷新</button>
+</div>
+
+<div class="demo-area" id="demoArea"></div>
+
+<div class="code-hint" id="codeHint"></div>
+
+<script src="planet-generator.js"></script>
+<script>
+  PlanetGen.configure({
+    planets: {
+      "INTJ":"深空孤星 🌑",
+      "INFP":"梦幻星云 🌌",
+      "ENFP":"快乐彗星 ☄️",
+      "ISTJ":"磐石之星 🪨",
+      "ENTP":"火焰星球 🔥",
+      "ESFJ":"温暖太阳 ☀️",
+    }
+  });
+  PlanetGen.injectCSS();
+  PlanetGen.attachInteractions();
+
+  const demoArea = document.getElementById('demoArea');
+  const codeHint = document.getElementById('codeHint');
+  const typeEl = document.getElementById('typeSelect');
+  const emotionEl = document.getElementById('emotionSelect');
+  const motionEl = document.getElementById('motionSelect');
+  const sizeEl = document.getElementById('sizeSelect');
+
+  function render() {
+    const type = typeEl.value;
+    const emotion = emotionEl.value;
+    const motion = motionEl.value;
+    const size = parseInt(sizeEl.value);
+
+    demoArea.innerHTML = PlanetGen.planetSVG(type, size, 'Demo', '兴奋', {
+      emotion: emotion,
+      motion: motion,
+    });
+
+    codeHint.innerHTML =
+      '<span class="comment">// 调用示例</span>\n' +
+      'PlanetGen.planetSVG(\n' +
+      `  <span class="key">"${type}"</span>, <span class="key">${size}</span>,\n` +
+      `  <span class="key">"Demo"</span>, <span class="key">"兴奋"</span>,\n` +
+      `  { emotion: <span class="key">"${emotion}"</span>, motion: <span class="key">"${motion}"</span> }\n` +
+      ')';
+  }
+
+  document.getElementById('refreshBtn').addEventListener('click', render);
+  typeEl.addEventListener('change', render);
+  emotionEl.addEventListener('change', render);
+  motionEl.addEventListener('change', render);
+  sizeEl.addEventListener('change', render);
+
+  render();
+</script>
+</body>
+</html>
