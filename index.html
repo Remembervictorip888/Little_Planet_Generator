@@ -125,6 +125,9 @@
     <option value="28">28px（迷你）</option>
   </select>
   <button id="refreshBtn">⟳ 刷新</button>
+  <button id="pngBtn">⬇ 导出 PNG</button>
+  <button id="pauseBtn">⏸ 暂停</button>
+  <button id="resumeBtn">▶ 恢复</button>
 </div>
 
 <div class="demo-area" id="demoArea"></div>
@@ -178,6 +181,54 @@
   emotionEl.addEventListener('change', render);
   motionEl.addEventListener('change', render);
   sizeEl.addEventListener('change', render);
+
+  // PNG export
+  document.getElementById('pngBtn').addEventListener('click', async function() {
+    const type = typeEl.value;
+    const emotion = emotionEl.value;
+    const motion = motionEl.value;
+    const size = parseInt(sizeEl.value, 10);
+    this.textContent = '⏳ 导出中...';
+    try {
+      await PlanetGen.planetDownload(type, size, 'Demo', '兴奋', { emotion, motion });
+    } catch (e) {
+      alert('导出失败: ' + e.message);
+    }
+    this.textContent = '⬇ 导出 PNG';
+  });
+
+  // Animation control
+  var _planetInstance = null;
+  function updateInstance() {
+    const type = typeEl.value;
+    const emotion = emotionEl.value;
+    const motion = motionEl.value;
+    const size = parseInt(sizeEl.value, 10);
+    if (_planetInstance) _planetInstance.destroy();
+    _planetInstance = PlanetGen.create(demoArea, type, size, 'Demo', '兴奋', { emotion, motion });
+  }
+  document.getElementById('pauseBtn').addEventListener('click', function() {
+    if (_planetInstance) _planetInstance.pause();
+  });
+  document.getElementById('resumeBtn').addEventListener('click', function() {
+    if (_planetInstance) _planetInstance.resume();
+  });
+
+  // Override render to use create() for animation control
+  function render() {
+    updateInstance();
+    const type = typeEl.value;
+    const emotion = emotionEl.value;
+    const motion = motionEl.value;
+    const size = parseInt(sizeEl.value, 10);
+    codeHint.innerHTML =
+      '<span class="comment">// 调用示例</span>\n' +
+      'PlanetGen.planetSVG(\n' +
+      `  <span class="key">"${type}"</span>, <span class="key">${size}</span>,\n` +
+      `  <span class="key">"Demo"</span>, <span class="key">"兴奋"</span>,\n` +
+      `  { emotion: <span class="key">"${emotion}"</span>, motion: <span class="key">"${motion}"</span> }\n` +
+      ')';
+  }
 
   render();
 </script>

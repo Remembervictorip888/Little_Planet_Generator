@@ -22,21 +22,23 @@
  *     { emotion:"happy"|"smile"|"laugh"|"cry"|"angry"|"sleepy",
  *       motion:"float"|"bob"|"bounce"|"sway"|"pulse"|"tremble"|"sad"|"none",
  *       speed:1,            // 动作节奏倍率
- *       face:"auto"|"svg"|"emoji"|false,   // 脸谱强制模式
+*   face:"auto"|"svg"|"chibi"|"emoji"|"none"|false,  // 脸谱强制模式
  *       faceColor:"#231A4D" }              // 表情描边色
- *   脸谱 auto 规则：size>=46 → svg 表情脸；32~45 → emoji 脸；<32 → 无脸
+ *   脸谱 auto 规则：size>=46 → svg 表情脸；32~45 → chibi 简笔脸；<32 → 无脸
  * ========================================================================== */
 (function (global) {
   "use strict";
 
   /* ---------------- 可配置项 ---------------- */
   var PLANET = {};              // { "INTJ":"深空孤星 🌑", ... } — 由 configure 注入
+  var CUSTOM_TYPES = {};        // { "MARS": { hue:10, group:"SP", ring:true, moon:false } }
   var FACE_COLOR = "#231A4D";
   var _pid = 0;
 
   function configure(cfg) {
     cfg = cfg || {};
-    if (cfg.planets) PLANET = cfg.planets;
+    if (cfg.planets) Object.assign(PLANET, cfg.planets);
+    if (cfg.customTypes) Object.assign(CUSTOM_TYPES, cfg.customTypes);
     if (cfg.faceColor) FACE_COLOR = cfg.faceColor;
   }
 
@@ -45,11 +47,15 @@
     var m = (PLANET[t] || "").match(/\p{Extended_Pictographic}/u);
     return m ? m[0] : "🪐";
   }
-  function escAttr(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;"); }
+  function escAttr(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
   function planetHue(t, name, opt) {
     opt = opt || {};
-    var g = t[1] === "N" ? (t[2] === "T" ? "NT" : "NF") : (t[3] === "J" ? "SJ" : "SP");
+    // Custom type hue override
+    if (CUSTOM_TYPES[t] && opt.colorMode !== "mono") {
+      return CUSTOM_TYPES[t].hue;
+    }
+    var g = getGroup(t);
     var base = { NT: 262, NF: 322, SJ: 168, SP: 18 }[g] || 262;
     if (opt.colorMode === "mono") {
       var monoHue = opt.hue != null ? opt.hue : [262, 322, 168, 18][Math.abs(opt.seed != null ? opt.seed : 0) % 4];
@@ -68,7 +74,7 @@
   /* 气质地表质感（轻微、不抢表情）：NT 星云斑 / NF 气态横纹 / SJ 陨石坑；脸区（x 34~66, y 38~70）禁画元素 */
   function planetSurface(grp, h, seed) {
     seed = seed || 0;
-    var ok = function (x, y) { return !(x > 33 && x < 67 && y > 37 && y < 71); };
+    var ok = function (x, y) { return !(x >= 34 && x <= 66 && y >= 38 && y <= 70); };
     var s = "";
     if (grp === "NT") {
       if (ok(28, 40)) s += '<circle cx="28" cy="40" r="13" fill="hsl(' + h + ',60%,82%)" opacity=".28"/>';
@@ -87,8 +93,8 @@
   }
 
   /* ---------------- 情绪 ↔ 动作映射 ---------------- */
-  var STATE_EMO = { 平静: "smile", 兴奋: "happy", 疲惫: "sleepy", 压力: "angry" };
-  var EMO_MOTION = { smile: "float", happy: "bob", laugh: "bounce", cry: "sad", angry: "tremble", sleepy: "sway" };
+  var STATE_EMO = Object.freeze({ 平静: "smile", 兴奋: "happy", 疲惫: "sleepy", 压力: "angry" });
+  var EMO_MOTION = Object.freeze({ smile: "float", happy: "bob", laugh: "bounce", cry: "sad", angry: "tremble", sleepy: "sway" });
   function stateToEmotion(state) { return STATE_EMO[state] || "smile"; }
   function emotionToMotion(e) { return EMO_MOTION[e] || "float"; }
 
@@ -133,8 +139,15 @@
       + '</g>';
   }
 
+  /* ---------------- 辅助函数 ---------------- */
+  function getGroup(t) {
+    if (CUSTOM_TYPES[t]) return CUSTOM_TYPES[t].group;
+    return t[1] === "N" ? (t[2] === "T" ? "NT" : "NF") : (t[3] === "J" ? "SJ" : "SP");
+  }
+
   /* ---------------- 主生成器 ---------------- */
   function planetSVG(t, size, name, state, opt) {
+    if (!t || t.length < 4) throw new Error("PlanetGen.planetSVG: invalid type code \"" + t + "\"");
     size = size || 120;
     opt = opt || {};
     var frameBg = opt.frameBg !== false;
@@ -149,8 +162,9 @@
     var mood = { 平静: [h, 0.30], 兴奋: [(h + 330) % 360, 0.45], 疲惫: [(h + 210) % 360, 0.18], 压力: [(h + 12) % 360, 0.55] }[state] || [h, 0.30];
     var seed = t.charCodeAt(0) + t.charCodeAt(1) * 3 + t.charCodeAt(2) * 7 + t.charCodeAt(3) * 13;
     var dur = ((3.2 + (seed % 4) * 0.7) / spd).toFixed(2);
-    var delay = ((seed % 5) * 0.55 / spd).toFixed(2);
-    var faceMode = opt.face === "svg" || opt.face === "emoji" || opt.face === "chibi" || opt.face === false ? opt.face : (size >= 46 ? "svg" : (size >= 32 ? "chibi" : "none"));
+    var delay = (seed % 5) * 0.55 / spd;  // number, NOT string — .toFixed(2) only at string sites
+    var ds = delay.toFixed(2);
+    var faceMode = opt.face === "svg" || opt.face === "emoji" || opt.face === "chibi" || opt.face === "none" || opt.face === false ? opt.face : (size >= 46 ? "svg" : (size >= 32 ? "chibi" : "none"));
     var stars = "";
     for (var i = 0; i < 16; i++) {
       var r = ((seed * (i + 3) * 9301 + 49297) % 233280) / 233280;
@@ -160,28 +174,30 @@
       var op = (0.35 + ((seed >> i) & 7) / 20).toFixed(2);
       stars += '<circle cx="' + sx + '" cy="' + sy + '" r="' + sr + '" fill="#fff" opacity="' + op + '" style="animation:pf-twinkle ' + (2.2 + (i % 4) * 0.5) + 's ease-in-out ' + ((i % 5) * 0.45).toFixed(2) + 's infinite"/>';
     }
-    var ring = t[3] === "J";
-    var moon = t[2] === "F";
-    var ringSvg = ring ? '<g class="pf-ring" style="animation:pf-ringspin 26s linear ' + delay + 's infinite;transform-box:fill-box;transform-origin:center"><ellipse cx="50" cy="54" rx="46" ry="14" fill="none" stroke="' + c1 + '" stroke-width="3" opacity=".85"/><ellipse cx="50" cy="54" rx="46" ry="14" fill="none" stroke="' + c3 + '" stroke-width="1" opacity=".4"/></g>' : "";
+    var ct = CUSTOM_TYPES[t];
+    var ring = ct ? !!ct.ring : t[3] === "J";
+    var moon = ct ? !!ct.moon : t[2] === "F";
+    var ringSvg = ring ? '<g class="pf-ring" style="animation:pf-ringspin 26s linear ' + ds + 's infinite;transform-box:fill-box;transform-origin:center"><ellipse cx="50" cy="54" rx="46" ry="14" fill="none" stroke="' + c1 + '" stroke-width="3" opacity=".85"/><ellipse cx="50" cy="54" rx="46" ry="14" fill="none" stroke="' + c3 + '" stroke-width="1" opacity=".4"/></g>' : "";
     var moonSvg = moon ? '<g style="animation:pf-ebob 3.4s ease-in-out ' + ((delay + 1.6) % 3).toFixed(2) + 's infinite;transform-box:fill-box;transform-origin:center"><circle cx="80" cy="30" r="7" fill="hsl(' + ((h + 40) % 360) + ',60%,80%)"/><circle cx="77" cy="27" r="2" fill="hsl(' + ((h + 40) % 360) + ',50%,58%)"/></g>' : "";
     var extra = "";
-    var grp = t[1] === "N" ? (t[2] === "T" ? "NT" : "NF") : (t[3] === "J" ? "SJ" : "SP");
-    if (grp === "NT") extra += '<circle cx="20" cy="20" r="3" fill="hsl(' + ((h + 60) % 360) + ',70%,82%)" style="animation:pf-twinkle 2.4s ease-in-out ' + delay + 's infinite"/><circle cx="88" cy="80" r="2.4" fill="hsl(' + ((h + 120) % 360) + ',70%,84%)" style="animation:pf-twinkle 3.1s ease-in-out ' + ((delay + 1.2) % 3).toFixed(2) + 's infinite"/>';
-    else if (grp === "NF") extra += '<path d="M15 13l1.6 4.4L21 19l-4.4 1.6L15 25l-1.6-4.4L9 19l4.4-1.6z" fill="#FFE27A" opacity=".9" style="animation:pf-twinkle 2.6s ease-in-out ' + delay + 's infinite"/><path d="M85 70l1.2 3.3L89.5 74.5l-3.3 1.2L85 79l-1.2-3.3L81.5 74.5l3.3-1.2z" fill="#FFE27A" opacity=".7" style="animation:pf-twinkle 3.4s ease-in-out ' + ((delay + 1.5) % 3).toFixed(2) + 's infinite"/>';
-    else if (grp === "SJ") extra += '<g class="pf-ring" style="animation:pf-ringspin 38s linear ' + delay + 's infinite;transform-box:fill-box;transform-origin:center"><ellipse cx="50" cy="54" rx="49" ry="15.5" fill="none" stroke="' + c1 + '" stroke-width="1.2" opacity=".35"/></g>';
+    var grp = getGroup(t);
+    if (grp === "NT") extra += '<circle cx="20" cy="20" r="3" fill="hsl(' + ((h + 60) % 360) + ',70%,82%)" style="animation:pf-twinkle 2.4s ease-in-out ' + ds + 's infinite"/><circle cx="88" cy="80" r="2.4" fill="hsl(' + ((h + 120) % 360) + ',70%,84%)" style="animation:pf-twinkle 3.1s ease-in-out ' + ((delay + 1.2) % 3).toFixed(2) + 's infinite"/>';
+    else if (grp === "NF") extra += '<path d="M15 13l1.6 4.4L21 19l-4.4 1.6L15 25l-1.6-4.4L9 19l4.4-1.6z" fill="#FFE27A" opacity=".9" style="animation:pf-twinkle 2.6s ease-in-out ' + ds + 's infinite"/><path d="M85 70l1.2 3.3L89.5 74.5l-3.3 1.2L85 79l-1.2-3.3L81.5 74.5l3.3-1.2z" fill="#FFE27A" opacity=".7" style="animation:pf-twinkle 3.4s ease-in-out ' + ((delay + 1.5) % 3).toFixed(2) + 's infinite"/>';
+    else if (grp === "SJ") extra += '<g class="pf-ring" style="animation:pf-ringspin 38s linear ' + ds + 's infinite;transform-box:fill-box;transform-origin:center"><ellipse cx="50" cy="54" rx="49" ry="15.5" fill="none" stroke="' + c1 + '" stroke-width="1.2" opacity=".35"/></g>';
     else extra += '<path d="M14 86 Q34 72 62 56" fill="none" stroke="hsl(' + ((h + 40) % 360) + ',80%,70%)" stroke-width="5" stroke-linecap="round" opacity=".5"/>';
-    var spRing = grp === "SP" ? '<g transform="rotate(-18 50 54)" style="animation:pf-ringspin 38s linear ' + delay + 's infinite;transform-box:fill-box;transform-origin:center"><ellipse cx="50" cy="54" rx="48" ry="13" fill="none" stroke="hsl(' + h + ',60%,75%)" stroke-width="1.6" opacity=".4"/><ellipse cx="50" cy="54" rx="48" ry="13" fill="none" stroke="hsl(' + h + ',50%,55%)" stroke-width=".8" opacity=".25"/></g><circle cx="78" cy="32" r="5" fill="hsl(' + ((h + 40) % 360) + ',55%,76%)" style="animation:pf-ebob 3.6s ease-in-out ' + ((delay + 1.3) % 3).toFixed(2) + 's infinite;transform-box:fill-box;transform-origin:center"/><circle cx="76.5" cy="30.5" r="1.4" fill="hsl(' + ((h + 40) % 360) + ',45%,55%)"/>' : "";
+    var spRing = grp === "SP" ? '<g transform="rotate(-18 50 54)" style="animation:pf-ringspin 38s linear ' + ds + 's infinite;transform-box:fill-box;transform-origin:center"><ellipse cx="50" cy="54" rx="48" ry="13" fill="none" stroke="hsl(' + h + ',60%,75%)" stroke-width="1.6" opacity=".4"/><ellipse cx="50" cy="54" rx="48" ry="13" fill="none" stroke="hsl(' + h + ',50%,55%)" stroke-width=".8" opacity=".25"/></g><circle cx="78" cy="32" r="5" fill="hsl(' + ((h + 40) % 360) + ',55%,76%)" style="animation:pf-ebob 3.6s ease-in-out ' + ((delay + 1.3) % 3).toFixed(2) + 's infinite;transform-box:fill-box;transform-origin:center"/><circle cx="76.5" cy="30.5" r="1.4" fill="hsl(' + ((h + 40) % 360) + ',45%,55%)"/>' : "";
     var surface = opt.surface !== "off" && size >= 40 ? ('<g clip-path="url(#sf' + uid + ')">' + planetSurface(grp, h, opt.seed) + '</g>') : "";
     var crescent = opt.surface !== "off" ? '<path d="M50 22 A32 32 0 0 1 50 86 A26 26 0 0 0 50 22 Z" fill="#000" opacity=".18"/>' : "";
-    var moveStyle = mot && mot !== "none" ? ('animation:pf-' + mot + ' ' + dur + 's ease-in-out ' + delay + 's infinite;') : "";
+    var moveStyle = mot && mot !== "none" ? ('animation:pf-' + mot + ' ' + dur + 's ease-in-out ' + ds + 's infinite;') : "";
     var shine = '<ellipse cx="39" cy="42" rx="9" ry="5.2" fill="#fff" opacity=".32" transform="rotate(-25 39 42)"/>';
     var faceHtml =
       faceMode === "svg" ? planetFace(emo, faceC, delay)
       : faceMode === "chibi" ? planetChibiFace(faceC, delay)
-      : faceMode === "emoji" ? '<g class="pf-face"><circle cx="50" cy="56" r="24" fill="#fff" opacity=".1" style="animation:pf-halo 2.8s ease-in-out ' + delay + 's infinite"/><text x="50" y="62" font-size="30" text-anchor="middle" style="animation:pf-ebob 2.2s ease-in-out ' + delay + 's infinite;transform-box:fill-box;transform-origin:center">' + em + '</text></g>'
+      : faceMode === "emoji" ? '<g class="pf-face"><circle cx="50" cy="56" r="24" fill="#fff" opacity=".1" style="animation:pf-halo 2.8s ease-in-out ' + ds + 's infinite"/><text x="50" y="62" font-size="30" text-anchor="middle" style="animation:pf-ebob 2.2s ease-in-out ' + ds + 's infinite;transform-box:fill-box;transform-origin:center">' + em + '</text></g>'
       : "";
     var cornerEmoji = faceMode === "emoji" ? "" : '<text x="84" y="90" font-size="22" text-anchor="middle" style="animation:pf-ebob 2.8s ease-in-out ' + ((delay + 0.8) % 4).toFixed(2) + 's infinite;transform-box:fill-box;transform-origin:center">' + em + '</text>';
-    return '<svg class="pf-card" data-t="' + escAttr(t) + '" data-size="' + size + '" data-name="' + escAttr(name) + '" data-state="' + escAttr(state) + '" data-emotion="' + escAttr(emo) + '" data-motion="' + escAttr(mot) + '" data-face="' + faceMode + '" viewBox="0 0 100 100" width="' + size + '" height="' + size + '" xmlns="http://www.w3.org/2000/svg">'
+    var label = (name ? name + " · " : "") + t + " Planet";
+    return '<svg class="pf-card" role="img" aria-label="' + escAttr(label) + '" data-t="' + escAttr(t) + '" data-size="' + size + '" data-name="' + escAttr(name) + '" data-state="' + escAttr(state) + '" data-emotion="' + escAttr(emo) + '" data-motion="' + escAttr(mot) + '" data-face="' + faceMode + '" viewBox="0 0 100 100" width="' + size + '" height="' + size + '" xmlns="http://www.w3.org/2000/svg">'
       + '<defs>'
       + '<radialGradient id="pg' + uid + '" cx="38%" cy="34%" r="75%"><stop offset="0" stop-color="' + c1 + '"/><stop offset=".6" stop-color="' + c2 + '"/><stop offset="1" stop-color="' + c3 + '"/></radialGradient>'
       + '<radialGradient id="gl' + uid + '" cx="50%" cy="50%" r="50%"><stop offset=".55" stop-color="hsl(' + mood[0] + ',80%,62%)" stop-opacity="' + mood[1] + '"/><stop offset="1" stop-color="hsl(' + mood[0] + ',80%,62%)" stop-opacity="0"/></radialGradient>'
@@ -203,7 +219,7 @@
   /* 行内迷你星球（贴类型名旁） */
   function planetMini(t, px, name, opt) {
     px = px || 22;
-    return '<span style="display:inline-flex;align-items:center;justify-content:center;width:' + px + 'px;height:' + px + 'px;flex:none">'
+    return '<span style="display:inline-flex;align-items:center;justify-content:center;width:' + px + 'px;height:' + px + 'px;flex:0 0 auto">'
       + (typeof planetSVG === "function" ? planetSVG(t, px, name, undefined, opt) : "")
       + '</span>';
   }
@@ -238,10 +254,13 @@
         st.textContent = PF_CSS;
         document.head.appendChild(st);
       }
-    } catch (e) {}
+    } catch (e) {
+      if (typeof console !== "undefined") console.warn("PlanetGen.injectCSS:", e);
+    }
   }
 
   /* ---------------- 互动层（squish + 表情彩蛋） ---------------- */
+  var _pendingEgg = null;
   function _pfSquish(node) {
     var m = node ? node.querySelector(".pf-move") : null;
     if (m) {
@@ -253,6 +272,7 @@
   }
   function _pfRerender(card, opts) {
     var t = card.getAttribute("data-t");
+    if (!t) return card;
     var size = parseInt(card.getAttribute("data-size") || "120", 10);
     var name = card.getAttribute("data-name") || "";
     var state = card.getAttribute("data-state") || null;
@@ -271,14 +291,104 @@
       _pfSquish(card);
       if (card.hasAttribute("data-no-egg")) return;   // 页面可加 data-no-egg 关掉彩蛋
       if (card.getAttribute("data-face") !== "svg") return; // 彩蛋仅 svg 表情脸
+      // 清除前一组 pending timer，防止快速点击重叠
+      if (_pendingEgg) { _pendingEgg.forEach(function (id) { clearTimeout(id); }); _pendingEgg = null; }
       var curEmo = card.getAttribute("data-emotion") || "smile";
       var pool = ["happy", "laugh", "cry", "angry", "sleepy", "smile"].filter(function (x) { return x !== curEmo; });
       var rnd = pool[Math.floor(Math.random() * pool.length)];
       var motion = card.getAttribute("data-motion") || null;
       var node = card;
-      setTimeout(function () { node = _pfRerender(node, { emotion: rnd, motion: motion || undefined }); _pfSquish(node); }, 380);
-      setTimeout(function () { _pfRerender(node, { emotion: curEmo, motion: motion || undefined }); }, 2380);
+      var t1 = setTimeout(function () { node = _pfRerender(node, { emotion: rnd, motion: motion || undefined }); _pfSquish(node); }, 380);
+      var t2 = setTimeout(function () { _pfRerender(node, { emotion: curEmo, motion: motion || undefined }); }, 2380);
+      _pendingEgg = [t1, t2];
     });
+  }
+
+  /* ---------------- PNG 导出（浏览器环境） ---------------- */
+  function planetToPNG(t, size, name, state, opt) {
+    return new Promise(function (resolve, reject) {
+      try {
+        var svgStr = planetSVG(t, size, name, state, opt);
+        var blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var img = new Image();
+        img.onload = function () {
+          var canvas = document.createElement("canvas");
+          canvas.width = size || 120;
+          canvas.height = size || 120;
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve(canvas.toDataURL("image/png"));
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          reject(new Error("SVG to PNG conversion failed"));
+        };
+        img.src = url;
+      } catch (e) { reject(e); }
+    });
+  }
+
+  function planetDownload(t, size, name, state, opt, filename) {
+    filename = filename || ("planet-" + t + "-" + Date.now() + ".png");
+    return planetToPNG(t, size, name, state, opt).then(function (dataUrl) {
+      var a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+  }
+
+  /* ---------------- 动画控制实例 ---------------- */
+  function create(container, t, size, name, state, opt) {
+    var el = typeof container === "string" ? document.querySelector(container) : container;
+    if (!el) throw new Error("PlanetGen.create: container not found");
+    var currentOpts = Object.assign({}, opt);
+    var destroyed = false;
+    var svg = null;
+
+    function render() {
+      el.innerHTML = planetSVG(t, size, name, state, currentOpts);
+      svg = el.querySelector("svg");
+    }
+
+    render();
+
+    return {
+      element: svg,
+      setEmotion: function (emo) {
+        currentOpts.emotion = emo;
+        if (!destroyed) render();
+      },
+      setMotion: function (mot) {
+        currentOpts.motion = mot;
+        if (!destroyed) render();
+      },
+      setOptions: function (opts) {
+        Object.assign(currentOpts, opts);
+        if (!destroyed) render();
+      },
+      pause: function () {
+        if (!destroyed && svg) {
+          var move = svg.querySelector(".pf-move");
+          if (move) move.style.animationPlayState = "paused";
+        }
+      },
+      resume: function () {
+        if (!destroyed && svg) {
+          var move = svg.querySelector(".pf-move");
+          if (move) move.style.animationPlayState = "running";
+        }
+      },
+      destroy: function () {
+        destroyed = true;
+        el.innerHTML = "";
+        svg = null;
+      }
+    };
   }
 
   /* ---------------- 导出 ---------------- */
@@ -288,6 +398,9 @@
     attachInteractions: attachInteractions,
     planetSVG: planetSVG,
     planetMini: planetMini,
+    planetToPNG: planetToPNG,
+    planetDownload: planetDownload,
+    create: create,
     planetFace: planetFace,
     planetSurface: planetSurface,
     planetChibiFace: planetChibiFace,
@@ -295,8 +408,10 @@
     emotionToMotion: emotionToMotion,
     planetHue: planetHue,
     planetEmoji: planetEmoji,
+    getGroup: getGroup,
     PF_CSS: PF_CSS,
     PLANET: PLANET,
+    CUSTOM_TYPES: CUSTOM_TYPES,
   };
 
   if (typeof module !== "undefined" && module.exports) module.exports = PlanetGen;
