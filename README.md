@@ -23,9 +23,9 @@ npm install little-planet-generator
 ### ESM / CommonJS
 
 ```js
-import { PlanetGen } from 'little-planet-generator';
+import PlanetGen from 'little-planet-generator';
 // 或
-const { PlanetGen } = require('little-planet-generator');
+const PlanetGen = require('little-planet-generator');
 ```
 
 ---
@@ -183,6 +183,17 @@ PlanetGen.configure({
 
 ---
 
+## 🔌 框架封装（React / Vue）
+
+仓库内提供了可直接参考或复制使用的框架封装组件（注：`package.json` 的 `files` 仅发布 `dist/`、`src/`、`types/`，不含以下封装文件）：
+
+- **React**：[`react/Planet.tsx`](react/Planet.tsx) — 导出 `Planet` 组件
+- **Vue 3**：[`vue/Planet.vue`](vue/Planet.vue) — `<script setup lang="ts">` 单文件组件
+
+两者均支持 `type`、`size`、`name`、`state`、`emotion`、`motion`、`speed`、`face`、`colorMode`、`seed`、`interactive` 等 props，内部调用 `PlanetGen.planetSVG(...)`，并在 `interactive`（默认 `true`）开启时调用 `PlanetGen.attachInteractions()`。
+
+---
+
 ## 📁 项目结构
 
 ```
@@ -190,11 +201,15 @@ little-planet-generator/
 ├── src/
 │   └── planet-generator.js      # 核心模块
 ├── dist/
-│   └── planet-generator.js      # UMD 构建
+│   └── planet-generator.js      # 压缩构建（CJS / 浏览器全局）
 ├── types/
 │   └── index.d.ts               # TypeScript 声明
-├── demo/
-│   └── index.html               # 交互式 Demo
+├── react/
+│   └── Planet.tsx               # React 组件封装
+├── vue/
+│   └── Planet.vue               # Vue 3 组件封装
+├── index.html                   # 交互式 Demo
+├── test.js                      # 单元测试
 ├── package.json
 ├── README.md
 └── LICENSE
